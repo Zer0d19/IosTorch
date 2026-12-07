@@ -27,12 +27,12 @@ class TorchService : Service() {
     private var maxLevel = 1
     private var view: TorchView? = null
 
-    private val hideRunnable = Runnable { removeOverlay() }
+    private val hideRunnable = Runnable { removeOverlay(true) }
 
     private val torchCallback = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(id: String, enabled: Boolean) {
             if (id != cameraId) return
-            if (enabled) showOverlay() else removeOverlay()
+            if (enabled) showOverlay() else removeOverlay(true)
         }
 
         override fun onTorchStrengthLevelChanged(id: String, newStrengthLevel: Int) {
@@ -65,7 +65,7 @@ class TorchService : Service() {
 
     override fun onDestroy() {
         cameraManager.unregisterTorchCallback(torchCallback)
-        removeOverlay()
+        removeOverlay(false)
         super.onDestroy()
     }
 
@@ -109,18 +109,19 @@ class TorchService : Service() {
 
             val d = resources.displayMetrics.density
             val params = WindowManager.LayoutParams(
-                (150 * d).toInt(),
-                (300 * d).toInt(),
+                (340 * d).toInt(),
+                (100 * d).toInt(),
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT,
             ).apply {
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                x = (16 * d).toInt()
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = (24 * d).toInt()
             }
             windowManager.addView(v, params)
             view = v
+            v.animateIn()
         }
 
         try {
@@ -136,14 +137,21 @@ class TorchService : Service() {
         handler.postDelayed(hideRunnable, 4000)
     }
 
-    private fun removeOverlay() {
+    private fun removeOverlay(animated: Boolean) {
         handler.removeCallbacks(hideRunnable)
-        view?.let {
-            try {
-                windowManager.removeView(it)
-            } catch (_: Exception) {
-            }
-        }
+        val v = view ?: return
         view = null
+        if (animated) {
+            v.animateOut { safeRemove(v) }
+        } else {
+            safeRemove(v)
+        }
+    }
+
+    private fun safeRemove(v: TorchView) {
+        try {
+            windowManager.removeView(v)
+        } catch (_: Exception) {
+        }
     }
 }
