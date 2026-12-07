@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.OvershootInterpolator
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -23,15 +24,48 @@ class TorchView(
 
     private val dp = resources.displayMetrics.density
 
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE62C2C2E.toInt() }
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2000000.toInt() }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private val clip = Path()
     private val rect = RectF()
 
-    private var downY = 0f
+    private var downX = 0f
     private var moved = false
+
+    init {
+        alpha = 0f
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        pivotX = w / 2f
+        pivotY = 0f
+    }
+
+    fun animateIn() {
+        scaleX = 0.4f
+        scaleY = 0.4f
+        alpha = 0f
+        animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(350)
+            .setInterpolator(OvershootInterpolator(1.1f))
+            .start()
+    }
+
+    fun animateOut(onEnd: () -> Unit) {
+        animate()
+            .alpha(0f)
+            .scaleX(0.4f)
+            .scaleY(0.4f)
+            .setDuration(200)
+            .withEndAction(onEnd)
+            .start()
+    }
 
     fun setMaxLevel(value: Int) {
         maxLevel = max(1, value)
@@ -46,7 +80,7 @@ class TorchView(
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val radius = 36f * dp
+        val radius = 34f * dp
 
         rect.set(0f, 0f, w, h)
         canvas.drawRoundRect(rect, radius, radius, bgPaint)
@@ -56,13 +90,14 @@ class TorchView(
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clip)
-        canvas.drawRect(0f, h * (1f - fraction), w, h, fillPaint)
+        canvas.drawRect(0f, 0f, w * fraction, h, fillPaint)
         canvas.restore()
 
-        val iconCenterY = h - 52f * dp
-        val onWhite = (h * (1f - fraction)) < iconCenterY
+        val iconCenterX = 48f * dp
+        val iconCenterY = h / 2f
+        val onWhite = (w * fraction) > iconCenterX
         iconPaint.color = if (onWhite) 0xFF3A3A3C.toInt() else 0xFFFFFFFF.toInt()
-        drawTorchIcon(canvas, w / 2f, iconCenterY)
+        drawTorchIcon(canvas, iconCenterX, iconCenterY)
     }
 
     private fun drawTorchIcon(canvas: Canvas, cx: Float, cy: Float) {
@@ -78,19 +113,19 @@ class TorchView(
         onInteraction()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downY = event.y
+                downX = event.x
                 moved = false
             }
             MotionEvent.ACTION_MOVE -> {
-                if (abs(event.y - downY) > 12f * dp) moved = true
-                if (moved && maxLevel > 1) chooseFromY(event.y)
+                if (abs(event.x - downX) > 12f * dp) moved = true
+                if (moved && maxLevel > 1) chooseFromX(event.x)
             }
             MotionEvent.ACTION_UP -> {
                 if (!moved) {
-                    if (event.y > height - 100f * dp) {
+                    if (event.x < 96f * dp) {
                         onTurnOff()
                     } else if (maxLevel > 1) {
-                        chooseFromY(event.y)
+                        chooseFromX(event.x)
                     }
                 }
             }
@@ -98,8 +133,8 @@ class TorchView(
         return true
     }
 
-    private fun chooseFromY(y: Float) {
-        val fraction = 1f - (y / height).coerceIn(0f, 1f)
+    private fun chooseFromX(x: Float) {
+        val fraction = (x / width).coerceIn(0f, 1f)
         val newLevel = max(1, (fraction * maxLevel).roundToInt())
         if (newLevel != level) {
             level = newLevel
