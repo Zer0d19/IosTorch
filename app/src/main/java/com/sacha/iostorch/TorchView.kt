@@ -138,4 +138,66 @@ class TorchView(
             val x = start + (end - start) * t
             val y = iconY - sin(PI.toFloat() * t) * 10f * dp
             dotPaint.color = if (i < lit) 0xFFFFFFFF.toInt() else 0xFF48484A.toInt()
-            canvas.drawCircle(x, y, 3.5f * dp, d
+            canvas.drawCircle(x, y, 3.5f * dp, dotPaint)
+        }
+
+        // Petit soleil à droite
+        val sx = w - 30f * dp
+        canvas.drawCircle(sx, iconY, 5f * dp, sunPaint)
+        for (k in 0 until 8) {
+            val a = k * PI.toFloat() / 4f
+            canvas.drawLine(
+                sx + cos(a) * 9f * dp,
+                iconY + sin(a) * 9f * dp,
+                sx + cos(a) * 12f * dp,
+                iconY + sin(a) * 12f * dp,
+                sunPaint,
+            )
+        }
+    }
+
+    private fun drawTorchIcon(canvas: Canvas, cx: Float, cy: Float) {
+        val head = RectF(cx - 11f * dp, cy - 20f * dp, cx + 11f * dp, cy - 8f * dp)
+        val neck = RectF(cx - 7f * dp, cy - 8f * dp, cx + 7f * dp, cy - 2f * dp)
+        val body = RectF(cx - 8f * dp, cy - 2f * dp, cx + 8f * dp, cy + 20f * dp)
+        canvas.drawRoundRect(head, 3f * dp, 3f * dp, iconPaint)
+        canvas.drawRect(neck, iconPaint)
+        canvas.drawRoundRect(body, 4f * dp, 4f * dp, iconPaint)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        onInteraction()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                moved = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (abs(event.x - downX) > 12f * dp) moved = true
+                if (moved && maxLevel > 1) chooseFromX(event.x)
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!moved) {
+                    if (event.x < 96f * dp) {
+                        onTurnOff()
+                    } else if (maxLevel > 1) {
+                        chooseFromX(event.x)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    private fun chooseFromX(x: Float) {
+        val start = dotsStart()
+        val end = dotsEnd()
+        val fraction = ((x - start) / (end - start)).coerceIn(0f, 1f)
+        val newLevel = max(1, (fraction * maxLevel).roundToInt())
+        if (newLevel != level) {
+            level = newLevel
+            invalidate()
+            onLevelChosen(newLevel)
+        }
+    }
+}
